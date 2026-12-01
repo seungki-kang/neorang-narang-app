@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'common_auth/auth_session_store.dart';
+import 'common_auth/auth_status_message.dart';
 import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -23,11 +24,12 @@ class DevAuthPage extends StatefulWidget {
       !RegExp(r'\s').hasMatch(publicClientId));
   static String get configuredClientId => publicClientId;
 
-  const DevAuthPage({super.key, this.embedded = false, this.accountMode = false, this.client});
+  const DevAuthPage({super.key, this.embedded = false, this.accountMode = false, this.client, this.backupBuilder});
 
   final bool embedded;
   final bool accountMode;
   final NeorangAuthClient? client;
+  final Widget Function(NeorangDevLogin)? backupBuilder;
 
   @override
   State<DevAuthPage> createState() => _DevAuthPageState();
@@ -50,6 +52,8 @@ class _DevAuthPageState extends State<DevAuthPage> {
     if (!NeorangDevLogin.enabled || !DevAuthPage.configurationValid) return;
     channel.setMethodCallHandler((call) async {
       if (call.method == 'returnUri') {
+        // A late/duplicate handoff must not turn a valid session into an error.
+        if (login?.signedIn == true) return;
         await perform(() async {
           // A fresh controller has no transaction, so cold-start callbacks fail.
           await login!.handleCallback(Uri.parse(call.arguments as String));
@@ -84,23 +88,32 @@ class _DevAuthPageState extends State<DevAuthPage> {
 
   ({String verifier, String challenge})? pendingPkce;
 
-  Future<void> perform(Future<void> Function() action) async {
+  Future<void> perform(
+    Future<void> Function() action, {bool signingOut = false}
+  ) async {
     if (busy) return;
     setState(() {
       busy = true;
       status = '처리 중';
+      stage = signingOut ? 'Logout preparation' : 'Ready';
     });
     try {
       await action();
       if (mounted) {
         setState(
           () => status =
-              login!.signedIn ? '개발 로그인 성공 · 업로드 없음' : '브라우저 인증 대기 또는 새 로그인 필요',
+              login!.signedIn
+                  ? '개발 로그인 성공 · 업로드 없음'
+                  : signingOut
+                      ? '로그아웃했습니다.'
+                      : login!.awaitingCallback
+                          ? '브라우저에서 인증을 마친 뒤 앱으로 돌아오세요.'
+                          : '로그인이 필요합니다.',
         );
       }
     } catch (_) {
       if (mounted) {
-        setState(() => status = '실패 또는 시간 초과 · 버튼을 눌러 다시 시도하세요.');
+        setState(() => status = authenticationFailureMessage(stage, signingOut: signingOut));
       }
     } finally {
       pendingPkce = null;
@@ -116,6 +129,11 @@ class _DevAuthPageState extends State<DevAuthPage> {
 
   @override
   Widget build(BuildContext context) {
+    final signedIn = login?.signedIn == true;
+    final awaitingCallback = login?.awaitingCallback == true;
+    final displayStatus = !signedIn && status == '개발 로그인 성공 · 업로드 없음'
+        ? '로그인이 만료됐습니다. 다시 로그인하세요.'
+        : status;
     final content = Column(
       children: [
         if (widget.accountMode) ...[
@@ -129,21 +147,25 @@ class _DevAuthPageState extends State<DevAuthPage> {
               ? '개발 로그인 비활성화'
               : !DevAuthPage.configurationValid
                   ? '너랑나랑 공개 Client ID 설정 필요'
-                  : status,
+                  : displayStatus,
         ),
-        if (NeorangDevLogin.enabled && !widget.accountMode)
+        if (NeorangDevLogin.enabled && (!widget.accountMode ||
+            const bool.fromEnvironment('NN_AUTH_DIAGNOSTICS')))
           Text('현재 단계: $stage'),
         if (login?.store != null)
           TextButton(
-            onPressed: busy ? null : () => perform(() => login!.restore()),
+            onPressed: busy || awaitingCallback ? null : () => perform(() => login!.restore()),
             child: const Text('로그인 상태 복구'),
           ),
         ElevatedButton(
           onPressed: !NeorangDevLogin.enabled ||
                   !DevAuthPage.configurationValid ||
-                  busy
+                  busy || signedIn
               ? null
-              : () => perform(() async {
+              : () async {
+                  // Also guard an old callback captured before a rebuild.
+                  if (busy || login?.signedIn == true) return;
+                  await perform(() async {
                     showStage('PKCE generation');
                     final random = Random.secure();
                     String encode(List<int> bytes) =>
@@ -156,17 +178,34 @@ class _DevAuthPageState extends State<DevAuthPage> {
                           encode(sha256.convert(ascii.encode(verifier)).bytes),
                     );
                     await login!.login();
-                  }),
+                  });
+                },
           child: Text(
-            widget.accountMode ? '로그인' : widget.embedded ? 'Test Login' : '개발 로그인',
+            signedIn
+                ? '로그인 완료'
+                : awaitingCallback
+                    ? '로그인 다시 시작'
+                    : widget.accountMode ? '로그인' : widget.embedded ? 'Test Login' : '개발 로그인',
           ),
         ),
+        if (widget.backupBuilder != null &&
+            const bool.fromEnvironment('NN_INTEGRATED_BACKUP') &&
+            NeorangDevLogin.enabled)
+          OutlinedButton(
+            onPressed: busy || login?.signedIn != true ? null : () async {
+              await Navigator.push<void>(context, MaterialPageRoute<void>(
+                builder: (_) => widget.backupBuilder!(login!),
+              ));
+              if (mounted) setState(() {});
+            },
+            child: const Text('내 기록 새 백업 및 복원'),
+          ),
         TextButton(
           onPressed: !NeorangDevLogin.enabled ||
                   !DevAuthPage.configurationValid ||
                   busy
               ? null
-              : () => perform(login!.logout),
+              : () => perform(login!.logout, signingOut: true),
           child: Text(widget.accountMode ? '로그아웃' : widget.embedded ? 'Logout' : '로그아웃'),
         ),
       ],

@@ -62,6 +62,9 @@ class NeorangDevLogin {
 
   NeorangAuthSession? get activeSession => signedIn ? _session : null;
 
+  /// Boolean only; handoff secrets remain private. No state transition here.
+  bool get awaitingCallback => _transaction != null && _verifier != null;
+
   Future<void> _save(NeorangAuthSession session, {bool logoutPending = false}) async {
     await store?.write(jsonEncode({
       'version': 1,
@@ -81,8 +84,10 @@ class NeorangDevLogin {
     _session = null;
     _clearPending();
     try {
+      onStage?.call('Stored session read');
       final raw = await store!.read();
       if (raw == null) return;
+      onStage?.call('Stored session decode');
       NeorangAuthSession saved;
       bool pending;
       try {
@@ -101,14 +106,17 @@ class NeorangDevLogin {
         throw StateError('Stored session invalid; login again');
       }
       if (!saved.expiresAt.isAfter(_now())) {
+        onStage?.call('Stored session expiry cleanup');
         await store!.clear();
         return;
       }
       if (pending) {
+        onStage?.call('Pending logout revoke');
         await client.logout(saved.credential).timeout(operationTimeout);
         await store!.clear();
         return;
       }
+      onStage?.call('Stored session validation');
       final account = await client.session(saved.credential).timeout(operationTimeout);
       if (account != saved.accountId) {
         await store!.clear();
@@ -201,6 +209,7 @@ class NeorangDevLogin {
               session.accountId) {
         throw StateError('Invalid session');
       }
+      onStage?.call('Session storage write');
       await _save(session);
       _session = session;
     } catch (_) {

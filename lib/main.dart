@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'main_common_auth.dart' as common_auth;
 import 'common_auth/neorang_narang_dev_login.dart';
 import 'mobile/mobile_page.dart';
+import 'mobile/mobile_sync.dart' show randomSecret;
+import 'mobile/record_backup_session.dart';
+import 'common_auth/neorang_cloud_backup_session.dart';
+import 'package:flutter/services.dart';
 
 import 'dart:async';
 
@@ -53,6 +57,7 @@ part 'services/app_logger.dart';
 part 'services/storage_failure.dart';
 part 'data/question_data.dart';
 part 'pages/home_page.dart';
+part 'pages/record_backup_page.dart';
 part 'pages/completion_history_page.dart';
 part 'pages/usage_guide_page.dart';
 part 'pages/participant_setup_page.dart';

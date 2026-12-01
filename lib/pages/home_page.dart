@@ -394,10 +394,16 @@ class _HomePageState extends State<HomePage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (commonAccountEnabled) ...[
-                const Card(
+                Card(
                   child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: common_auth.DevAuthPage(embedded: true, accountMode: true),
+                    padding: const EdgeInsets.all(16),
+                    child: common_auth.DevAuthPage(
+                      embedded: true,
+                      accountMode: true,
+                      backupBuilder: (login) => RecordBackupPage(
+                        session: NeorangCloudBackupSession(login),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
