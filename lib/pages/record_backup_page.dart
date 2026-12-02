@@ -103,6 +103,94 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
     return result;
   }
 
+  Future<bool> _chooseBackupRecords(
+      List<CompletionRecord> records, Set<String> selected) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(builder: (dialog, update) => AlertDialog(
+          title: const Text('백업할 기록 선택'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('선택한 완료 기록의 이름·서명 시각·은혜 기록을 암호화해 서버에 저장합니다.'),
+              Text('${selected.length}건 선택됨'),
+              for (final record in records)
+                CheckboxListTile(
+                  value: selected.contains(record.id),
+                  title: Text(record.courseTitle),
+                  subtitle: Text(record.completedAt.toLocal().toString()),
+                  onChanged: (value) => update(() {
+                    if (value == true) {
+                      selected.add(record.id);
+                    } else {
+                      selected.remove(record.id);
+                    }
+                  }),
+                ),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+            FilledButton(
+              onPressed: selected.isEmpty ? null : () => Navigator.pop(dialog, true),
+              child: const Text('선택 확인'),
+            ),
+          ],
+        )),
+      ) == true;
+
+  Future<bool> _confirmRecoveryKey(String key) async {
+    var saved = false;
+    var copying = false;
+    var copyMessage = '';
+    return await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (dialog, update) => AlertDialog(
+        title: const Text('복구 키 보관'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('같은 계정과 이 키가 있어야 복원할 수 있습니다. 서버에서 키를 찾아드릴 수 없습니다.'),
+            const SizedBox(height: 12),
+            SelectableText(key),
+            TextButton.icon(
+              onPressed: copying ? null : () async {
+                update(() { copying = true; copyMessage = ''; });
+                var message = '복구 키를 복사했습니다. 안전한 곳에 따로 보관하세요.';
+                try {
+                  await Clipboard.setData(ClipboardData(text: key))
+                      .timeout(const Duration(seconds: 5));
+                } catch (_) {
+                  message = '복사하지 못했습니다. 키를 직접 선택해 안전한 곳에 보관하세요.';
+                }
+                if (dialog.mounted) {
+                  update(() { copying = false; copyMessage = message; });
+                }
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('복구 키 복사'),
+            ),
+            if (copyMessage.isNotEmpty) Text(copyMessage),
+            const Text('이 창을 닫으면 새 키를 다시 볼 수 없습니다. 새 백업이 완료되기 전까지 기존 키도 보관하세요.'),
+            CheckboxListTile(
+              value: saved,
+              title: const Text('복구 키를 안전한 곳에 보관했습니다'),
+              onChanged: (value) => update(() => saved = value == true),
+            ),
+            const Text('백업 시작을 누르면 선택한 기록의 암호화 업로드에 동의합니다.'),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+          FilledButton(
+            onPressed: saved && !copying ? () => Navigator.pop(dialog, true) : null,
+            child: const Text('백업 시작'),
+          ),
+        ],
+      )),
+    ) == true;
+  }
+
   Future<void> _backup(String owner) async {
     final records = await completionRepository.loadAll();
     if (!_sameSession(owner)) return;
@@ -111,44 +199,10 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
       return;
     }
     final selected = <String>{};
-    final confirmed = await _confirm(
-      '백업할 기록 선택',
-      StatefulBuilder(builder: (context, update) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('선택한 완료 기록의 이름·서명 시각·은혜 기록을 암호화해 서버에 저장합니다.'),
-          for (final record in records)
-            CheckboxListTile(
-              value: selected.contains(record.id),
-              title: Text(record.courseTitle),
-              subtitle: Text(record.completedAt.toLocal().toString()),
-              onChanged: (value) => update(() {
-                if (value == true) {
-                  selected.add(record.id);
-                } else {
-                  selected.remove(record.id);
-                }
-              }),
-            ),
-        ],
-      )),
-      '선택 확인',
-    );
+    final confirmed = await _chooseBackupRecords(records, selected);
     if (!confirmed || !_sameSession(owner) || selected.isEmpty) return;
     final key = randomSecret();
-    final saved = await _confirm(
-      '복구 키 보관',
-      Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('같은 계정과 이 키가 있어야 복원할 수 있습니다. 키를 잃으면 복원할 수 없습니다.'),
-        SelectableText(key),
-        TextButton.icon(
-          onPressed: () async => Clipboard.setData(ClipboardData(text: key)),
-          icon: const Icon(Icons.copy),
-          label: const Text('복구 키 복사'),
-        ),
-      ]),
-      '키를 보관했고 백업에 동의합니다',
-    );
+    final saved = await _confirmRecoveryKey(key);
     if (!saved || !_sameSession(owner)) return;
     final payload = jsonEncode({
       'version': 2,
@@ -281,7 +335,7 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('내 기록 새 백업 및 복원')),
+    appBar: AppBar(title: const Text('내 기록 백업 및 복원')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       const Text('개발용 서버에서 시험하는 기능입니다. 테스트 기록만 사용하세요.'),
       const Text('기기의 기록은 그대로 두고 현재 로그인 계정으로 새 백업을 만듭니다. 이전 계정의 백업은 자동 이전하지 않습니다.'),
@@ -289,9 +343,20 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
         child: const Text('내 기록 백업')),
       TextField(controller: _keyInput, obscureText: true,
         autocorrect: false, enableSuggestions: false, enabled: !_busy,
-        decoration: const InputDecoration(labelText: '복구 키')),
+        decoration: const InputDecoration(
+          labelText: '복구 키',
+          helperText: '백업할 때 보관한 키 43자를 입력하세요.\n복원을 시작하면 입력란이 비워집니다.',
+          helperMaxLines: 3,
+        )),
       OutlinedButton(onPressed: _busy ? null : () => _run(_restore),
         child: const Text('내 기록 복원')),
+      const ExpansionTile(
+        title: Text('복구 키를 잃어버렸나요?'),
+        childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [Text('서버에서 키를 찾아드릴 수 없습니다. '
+            '이 기기에 기록이 남아 있다면 새 백업을 만들고 새 키를 보관할 수 있습니다. '
+            '새 백업은 기존 서버 백업을 교체하므로 포함할 기록을 먼저 확인하세요.')],
+      ),
       if (widget.session is RecordBackupRevocation) ...[
         const SizedBox(height: 24),
         OutlinedButton(
