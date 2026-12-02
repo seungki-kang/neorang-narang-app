@@ -45,6 +45,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('개발 로그인 성공 · 업로드 없음'), findsOneWidget);
+      expect(find.text('로그인 완료'), findsOneWidget);
+      expect(tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed, isNull);
     }
     await tester.tap(find.text('문답 열기'));
     await tester.pumpAndSettle();

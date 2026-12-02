@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         CommonSessionVault.install(this, flutterEngine)
+        CommonRecordBackupCrypto.install(this, flutterEngine)
         // Cold starts have no in-memory PKCE transaction; discard return intents.
         intent?.data = null
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jesuslife/mobile_browser")

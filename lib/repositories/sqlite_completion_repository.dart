@@ -51,6 +51,31 @@ class SqliteCompletionRepository implements CompletionTrashStore {
     return rows.map(_fromRow).toList();
   }
 
+  Future<int> restoreMissing(List<CompletionRecord> records) async {
+    final database = await _appDatabase.database;
+    return database.transaction((txn) async {
+      var inserted = 0;
+      for (final record in records) {
+        if (await _deleted(txn, record.id) ||
+            await _find(txn, record.id) != null) {
+          continue;
+        }
+        final pending = await txn.query(
+          StorageSchema.recoveryTable,
+          columns: ['record_id'],
+          where: 'record_id = ?',
+          whereArgs: [record.id],
+          limit: 1,
+        );
+        if (pending.isNotEmpty) continue;
+        await txn.insert(StorageSchema.completionTable, _toRow(record));
+        inserted++;
+      }
+      return inserted;
+    });
+  }
+
+
   @override
   Future<void> add(CompletionRecord record) async {
     final Database database = await _appDatabase.database;
