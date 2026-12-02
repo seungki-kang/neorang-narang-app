@@ -44,7 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     await callback(tester, valid: false);
     expect(client.calls, callsBefore);
-    expect(find.text('개발 로그인 성공 · 업로드 없음'), findsOneWidget);
+    expect(find.text('로그인되어 있습니다. 기록은 자동으로 업로드되지 않습니다.'), findsOneWidget);
     expect(find.textContaining('실패'), findsNothing);
   }, skip: !enabled);
 
