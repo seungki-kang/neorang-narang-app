@@ -366,6 +366,23 @@ class _HomePageState extends State<HomePage> {
                 MaterialPageRoute<void>(builder: (_) => const MobilePocPage()),
               ),
             ),
+          if (commonAccountEnabled)
+            IconButton(
+              tooltip: '내 계정',
+              icon: const Icon(Icons.account_circle_outlined),
+              onPressed: () async {
+                await Navigator.push<void>(context, MaterialPageRoute<void>(
+                  builder: (_) => common_auth.DevAuthPage(
+                    accountMode: true,
+                    backupBuilder: (login) => RecordBackupPage(
+                      session: NeorangCloudBackupSession(login),
+                    ),
+                  ),
+                ));
+                if (mounted) await loadProgress();
+              },
+            ),
+
           if (!isLoadingProgress && !hasStorageError && recoveryCount > 0)
             IconButton(
               tooltip: '저장되지 않은 기록 $recoveryCount개',
@@ -393,21 +410,6 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (commonAccountEnabled) ...[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: common_auth.DevAuthPage(
-                      embedded: true,
-                      accountMode: true,
-                      backupBuilder: (login) => RecordBackupPage(
-                        session: NeorangCloudBackupSession(login),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
               SizedBox(
                 width: 120,
                 height: 120,

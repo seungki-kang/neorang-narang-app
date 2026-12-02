@@ -27,7 +27,7 @@ void main() {
         child: const Text('문답 열기'),
       )),
     ]))));
-    expect(find.text('내 계정 · 개발 시험'), findsOneWidget);
+    expect(find.text('로그인 및 백업'), findsOneWidget);
     expect(find.textContaining('현재 단계:'), findsNothing);
     if (!NeorangDevLogin.enabled || !DevAuthPage.configurationValid) {
       expect(calls, isEmpty);
@@ -44,7 +44,7 @@ void main() {
         (_) {},
       );
       await tester.pumpAndSettle();
-      expect(find.text('개발 로그인 성공 · 업로드 없음'), findsOneWidget);
+      expect(find.text('로그인되어 있습니다. 기록은 자동으로 업로드되지 않습니다.'), findsOneWidget);
       expect(find.text('로그인 완료'), findsOneWidget);
       expect(tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed, isNull);
     }
@@ -54,7 +54,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     if (NeorangDevLogin.enabled && DevAuthPage.configurationValid) {
-      expect(find.text('개발 로그인 성공 · 업로드 없음'), findsOneWidget);
+      expect(find.text('로그인되어 있습니다. 기록은 자동으로 업로드되지 않습니다.'), findsOneWidget);
       await tester.tap(find.text('로그아웃'));
       await tester.pumpAndSettle();
       expect(client.calls, ['start', 'exchange', 'session', 'logout']);

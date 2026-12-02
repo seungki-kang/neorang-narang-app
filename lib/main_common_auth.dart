@@ -134,20 +134,28 @@ class _DevAuthPageState extends State<DevAuthPage> {
     final displayStatus = !signedIn && status == '개발 로그인 성공 · 업로드 없음'
         ? '로그인이 만료됐습니다. 다시 로그인하세요.'
         : status;
+    final accountStatus = displayStatus == '개발 로그인 성공 · 업로드 없음'
+        ? '로그인되어 있습니다. 기록은 자동으로 업로드되지 않습니다.'
+        : displayStatus == 'One API 개발 로그인 · 로그인 필요'
+            ? '백업과 복원에 사용할 계정으로 로그인하세요.'
+            : displayStatus;
     final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.accountMode) ...[
-          Text('내 계정 · 개발 시험', style: Theme.of(context).textTheme.titleMedium),
+          Text('로그인 및 백업', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           const Text('로그인 없이 문답을 작성할 수 있습니다. 로그인만으로 기록이 업로드되지 않습니다.'),
           const SizedBox(height: 8),
+          const Text('현재 계정 연결과 백업은 개발 환경에서 시험 중입니다.'),
+          const SizedBox(height: 16),
         ],
         Text(
           !NeorangDevLogin.enabled
-              ? '개발 로그인 비활성화'
+              ? (widget.accountMode ? '이 빌드에서는 계정 연결을 사용할 수 없습니다.' : '개발 로그인 비활성화')
               : !DevAuthPage.configurationValid
-                  ? '너랑나랑 공개 Client ID 설정 필요'
-                  : displayStatus,
+                  ? (widget.accountMode ? '계정 연결 설정을 확인해주세요.' : '너랑나랑 공개 Client ID 설정 필요')
+                  : widget.accountMode ? accountStatus : displayStatus,
         ),
         if (NeorangDevLogin.enabled && (!widget.accountMode ||
             const bool.fromEnvironment('NN_AUTH_DIAGNOSTICS')))
@@ -198,7 +206,7 @@ class _DevAuthPageState extends State<DevAuthPage> {
               ));
               if (mounted) setState(() {});
             },
-            child: const Text('내 기록 새 백업 및 복원'),
+            child: Text(widget.accountMode ? '내 기록 백업 및 복원' : '내 기록 새 백업 및 복원'),
           ),
         TextButton(
           onPressed: !NeorangDevLogin.enabled ||
@@ -214,10 +222,15 @@ class _DevAuthPageState extends State<DevAuthPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '너랑나랑 · 개발 인증',
+          widget.accountMode ? '내 계정' : '너랑나랑 · 개발 인증',
         ),
       ),
-      body: content,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: content,
+        ),
+      ),
     );
   }
 }

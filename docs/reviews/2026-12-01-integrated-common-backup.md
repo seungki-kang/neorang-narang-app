@@ -1,3 +1,17 @@
+## 2026-12-02 내 계정 화면 분리 후보
+
+현재 근거: Flutter PR12/main345303f 및 CI43 통과, 서버 PR34/main4edfa8e 및 CI77 통과. 사용자 PC 전체 서버오프라인443개/415PASS/28SKIP, 통합회귀100개/98PASS/2SKIP 확인. 병합 서버코드의 기존 개발Supabase auth/backup readiness probe PASS. 이는 전체 RLS감사/운영배포 검증이 아니다.
+
+홈 개발계정카드를 제거하고 같은 Android/debug/account 조건의 appbar 내계정 아이콘으로 이동한다. 별도 DevAuthPage(accountMode:true)에서 로그인/상태복구/로그아웃과 기존 백업화면을 제공한다. 계정모드의 내부상태 문자열을 일반 사용자문구로 표시하되 controller 상태전이는 변경하지 않는다. 개발환경/명시적업로드 안내와 플래그 제한을 유지한다. 계정화면은 SafeArea+scroll로 작은화면을 지원하며 홈복귀시 기존 loadProgress로 복원결과를 다시 읽는다.
+
+수명 변화: 계정화면 진입시에만 인증 controller/Android handoff handler를 만들며, 화면종료시 기존 dispose로 해제한다. 백업화면을 push하는 동안에는 계정화면이 유지된다. 재진입은 기존 vault 자동 restore 경로를 따른다. 홈에 별도 로그인세션을 추가 보관하지 않는다. 브라우저 인증을 마치기 전에 계정화면을 닫는 경우에는 기존 cold-start/거래단일사용 보호에 따라 새 로그인 필요. SQLite/기록/암호화/백업/철회 구현/서버/DB/인증 vault키는 변경하지 않는다.
+
+검증: source baseline은 사용자검토 NN-staged-review.patch를550a1f8 snapshot에 적용해 복원한345303f 변경내용. 보호대상 crypto/controller/backup/revoke/SQLite 구현 바이트동일 정적검사 및 패키지SHA 검증. 기존 account widget 기대문구 수정, 작은화면/큰글씨/뒤로가기 및 백업navigation중 세션보존 테스트2개 추가. Flutter SDK 부재로 이번 수정 test/analyze/build 모두 NOT_RUN. 과거PASS를 이번화면PASS로 사용하지 않는다.
+
+다음: 345303f 기반 새 feature/nn-account-screen 브랜치에 source만 적용 → PC full test(DEV/INTEGRATED 플래그)+analyze → build/5556 update → 홈계정카드제거/계정진입/로그인복구/백업왕복/재진입/기록1건 상세 보존 확인. 기존 자동생성파일 및 수정전백업은 보존하고 Git add/commit/push/설치는 자동실행하지 않는다.
+
+---
+
 # 통합판의 공통 계정 새 백업·복원 후보
 
 대상: D:\CHGO-VibeCodeing\NN-Auth-PR11-Review, 기준 550a1f8. 사용자 제공 NN_Integrated_Backup_Source_20261201-174432.zip(HEAD archive)의 lib/test/android 소스 기준이다. 사용자 Git 보고의 플랫폼 자동 생성 7개 파일은 보존한다. 현재 PC를 직접 수정하거나 앱/서버/DB를 실행한 것은 아니다.
@@ -105,3 +119,11 @@ NOT_RUN: 이 환경에 Flutter SDK가 없어 수정된 테스트의 실제 통�
 - 개발 시나리오 확인이며 운영 배포, 전체 RLS 감사, 인프라 백업 물리삭제 검증을 의미하지 않음.
 - 철회 UI 타입 지정 오류 수정 후 analyze 통과. 확인창 뒤 진행 표시로 인한 테스트 대기 오류 수정 후 관련54개 통과.
 - 자동 생성 파일과 수정 전 백업 파일은 이번 변경 대상에서 제외하고 보존.
+
+## 2026-12-02 내 계정 화면 PC 검증 결과
+
+사용자 PC 출력: 전체 Flutter 테스트298개 PASS, analyze No issues, debug APK build 및5556 update 설치 성공.
+기기 수동 확인: 홈 개발계정카드 제거/계정아이콘 표시, 진행도1/50 유지, 별도 내계정 화면 진입 정상.
+첫 진입에서 로그인 필요로 표시됐으며 원인은 미확정. 수동 상태복구 후 로그인 완료, 홈 복귀/계정 재진입 및 백업화면 왕복 후 로그인 완료 유지 확인.
+기존 기록1건과 상세 정상 열림 확인. 이번 화면 변경 검증에서 추가 백업/삭제는 실행하지 않음.
+앞선 NOT_RUN은 제작환경 당시 기록이며 이번 PC 실행 결과로 갱신한다. 운영 출시·전체 RLS 감사 판정은 아님.
