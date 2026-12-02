@@ -24,6 +24,9 @@ class NeorangAuthSession {
   String toString() => 'NeorangAuthSession(redacted)';
 }
 
+/// Fixed local outcome only; contains no credential, account or timestamp.
+enum SessionRestoreOutcome { notAttempted, noSavedSession, expired, logoutCompleted, restored }
+
 class NeorangDevLogin {
   NeorangDevLogin({
     required this.client,
@@ -52,6 +55,8 @@ class NeorangDevLogin {
   String? _verifier;
   bool _busy = false;
   NeorangAuthSession? _session;
+  SessionRestoreOutcome _lastRestoreOutcome = SessionRestoreOutcome.notAttempted;
+  SessionRestoreOutcome get lastRestoreOutcome => _lastRestoreOutcome;
 
   bool get signedIn {
     if (_session != null && !_session!.expiresAt.isAfter(_now())) {
@@ -79,6 +84,7 @@ class NeorangDevLogin {
   /// A persisted logout intent must be revoked before another login is allowed.
   Future<void> restore() async {
     if (!enabled || _busy) throw StateError('Session recovery unavailable');
+    _lastRestoreOutcome = SessionRestoreOutcome.notAttempted;
     if (store == null) return;
     _busy = true;
     _session = null;
@@ -86,7 +92,10 @@ class NeorangDevLogin {
     try {
       onStage?.call('Stored session read');
       final raw = await store!.read();
-      if (raw == null) return;
+      if (raw == null) {
+        _lastRestoreOutcome = SessionRestoreOutcome.noSavedSession;
+        return;
+      }
       onStage?.call('Stored session decode');
       NeorangAuthSession saved;
       bool pending;
@@ -108,12 +117,14 @@ class NeorangDevLogin {
       if (!saved.expiresAt.isAfter(_now())) {
         onStage?.call('Stored session expiry cleanup');
         await store!.clear();
+        _lastRestoreOutcome = SessionRestoreOutcome.expired;
         return;
       }
       if (pending) {
         onStage?.call('Pending logout revoke');
         await client.logout(saved.credential).timeout(operationTimeout);
         await store!.clear();
+        _lastRestoreOutcome = SessionRestoreOutcome.logoutCompleted;
         return;
       }
       onStage?.call('Stored session validation');
@@ -123,6 +134,7 @@ class NeorangDevLogin {
         throw StateError('Stored session invalid; login again');
       }
       _session = saved;
+      _lastRestoreOutcome = SessionRestoreOutcome.restored;
     } finally {
       _busy = false;
     }

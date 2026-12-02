@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'common_auth/auth_session_store.dart';
 import 'common_auth/auth_status_message.dart';
+import 'common_auth/session_restore_message.dart';
 import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -76,7 +77,7 @@ class _DevAuthPageState extends State<DevAuthPage> {
       createPkce: () => pendingPkce!,
     );
     if (login!.store != null) {
-      perform(() => login!.restore());
+      perform(() => login!.restore(), restoring: true);
     }
     channel
         .invokeMethod<void>('ready')
@@ -89,7 +90,7 @@ class _DevAuthPageState extends State<DevAuthPage> {
   ({String verifier, String challenge})? pendingPkce;
 
   Future<void> perform(
-    Future<void> Function() action, {bool signingOut = false}
+    Future<void> Function() action, {bool signingOut = false, bool restoring = false}
   ) async {
     if (busy) return;
     setState(() {
@@ -108,7 +109,9 @@ class _DevAuthPageState extends State<DevAuthPage> {
                       ? '로그아웃했습니다.'
                       : login!.awaitingCallback
                           ? '브라우저에서 인증을 마친 뒤 앱으로 돌아오세요.'
-                          : '로그인이 필요합니다.',
+                          : restoring
+                              ? sessionRestoreMessage(login!.lastRestoreOutcome)
+                              : '로그인이 필요합니다.',
         );
       }
     } catch (_) {
@@ -162,7 +165,7 @@ class _DevAuthPageState extends State<DevAuthPage> {
           Text('현재 단계: $stage'),
         if (login?.store != null)
           TextButton(
-            onPressed: busy || awaitingCallback ? null : () => perform(() => login!.restore()),
+            onPressed: busy || awaitingCallback ? null : () => perform(() => login!.restore(), restoring: true),
             child: const Text('로그인 상태 복구'),
           ),
         ElevatedButton(
