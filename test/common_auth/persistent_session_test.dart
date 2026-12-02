@@ -51,6 +51,13 @@ void main() {
     expect(client.calls, isEmpty);
   });
   group('persistent authentication', () {
+    test('missing saved session is distinct from expiry without network access', () async {
+      final login = makeLogin();
+      await login.restore();
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.noSavedSession);
+      expect(login.signedIn, isFalse);
+      expect(client.calls, isEmpty);
+    });
     test('fresh controller validates saved session with server', () async {
       seed();
       final login = makeLogin();
@@ -58,6 +65,7 @@ void main() {
       await login.restore();
       expect(login.signedIn, isTrue);
       expect(client.calls, ['session']);
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.restored);
     });
     test('expired session is cleared without network access', () async {
       seed(expired: true);
@@ -66,6 +74,7 @@ void main() {
       expect(login.signedIn, isFalse);
       expect(store.value, isNull);
       expect(client.calls, isEmpty);
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.expired);
     });
     test('offline recovery keeps ciphertext data but never signs in', () async {
       seed(); client.offline = true;
@@ -73,9 +82,21 @@ void main() {
       await expectLater(login.restore(), throwsStateError);
       expect(login.signedIn, isFalse);
       expect(store.value, isNotNull);
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.notAttempted);
       client.offline = false;
       await login.restore();
       expect(login.signedIn, isTrue);
+    });
+    test('failed retry cannot reuse a previous successful restore outcome', () async {
+      seed();
+      final login = makeLogin();
+      await login.restore();
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.restored);
+      client.offline = true;
+      await expectLater(login.restore(), throwsStateError);
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.notAttempted);
+      expect(login.signedIn, isFalse);
+      expect(store.value, isNotNull);
     });
     test('account mismatch clears saved identity', () async {
       seed(); client.wrongAccount = true;
@@ -97,6 +118,7 @@ void main() {
       expect(login.signedIn, isFalse);
       expect(client.calls, ['logout']);
       expect(store.value, isNull);
+      expect(login.lastRestoreOutcome, SessionRestoreOutcome.logoutCompleted);
     });
     test('logout while offline persists intent across process restart', () async {
       seed(); client.failLogout = true;
