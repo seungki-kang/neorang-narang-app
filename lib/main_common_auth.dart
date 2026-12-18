@@ -38,6 +38,9 @@ class DevAuthPage extends StatefulWidget {
 
 class _DevAuthPageState extends State<DevAuthPage> {
   static const channel = MethodChannel('jesuslife/mobile_browser');
+  static const _callbackChannel = MethodChannel(
+    'jesuslife/neorang_common_auth_callback',
+  );
   NeorangDevLogin? login;
   String status = 'One API 개발 로그인 · 로그인 필요';
   bool busy = false;
@@ -51,7 +54,7 @@ class _DevAuthPageState extends State<DevAuthPage> {
   void initState() {
     super.initState();
     if (!NeorangDevLogin.enabled || !DevAuthPage.configurationValid) return;
-    channel.setMethodCallHandler((call) async {
+    _callbackChannel.setMethodCallHandler((call) async {
       if (call.method == 'returnUri') {
         // A late/duplicate handoff must not turn a valid session into an error.
         if (login?.signedIn == true) return;
@@ -126,7 +129,7 @@ class _DevAuthPageState extends State<DevAuthPage> {
 
   @override
   void dispose() {
-    channel.setMethodCallHandler(null);
+    _callbackChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
