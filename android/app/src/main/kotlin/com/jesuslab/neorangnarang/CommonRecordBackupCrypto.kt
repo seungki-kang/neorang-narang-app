@@ -12,7 +12,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** New v2 common-account envelopes. No legacy-key fallback, storage or logging. */
+/** Writes v2 envelopes and supports explicitly requested v1 reads. */
 object CommonRecordBackupCrypto {
     private val flags = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
     private val magic = byteArrayOf(0x4e, 0x4e, 0x42, 0x32) // NNB2
@@ -26,7 +26,7 @@ object CommonRecordBackupCrypto {
                     result.error("disabled", "Backup unavailable", null)
                     return@setMethodCallHandler
                 }
-                if (call.method != "seal" && call.method != "open") {
+                if (call.method != "seal" && call.method != "open" && call.method != "openV1") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
@@ -79,11 +79,19 @@ object CommonRecordBackupCrypto {
             }
             require(data.length in 43..1048576)
             val envelope = decode(data)
-            require(envelope.size in 32..780032 && envelope.copyOfRange(0, 4).contentEquals(magic))
+            val legacy = method == "openV1"
+            val nonceStart = if (legacy) 0 else magic.size
+            val nonceEnd = nonceStart + 12
+            if (legacy) {
+                require(envelope.size >= nonceEnd + 16)
+            } else {
+                require(envelope.size in 32..780032 && envelope.copyOfRange(0, magic.size).contentEquals(magic))
+            }
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(secret, "AES"),
-                GCMParameterSpec(128, envelope.copyOfRange(4, 16)))
-            cipher.updateAAD(aad)
-            val plaintext = cipher.doFinal(envelope.copyOfRange(16, envelope.size))
+                GCMParameterSpec(128, envelope.copyOfRange(nonceStart, nonceEnd)))
+            val openAad = if (legacy) "nn-record-backup-v1:$rawAccount".toByteArray(Charsets.UTF_8) else aad
+            cipher.updateAAD(openAad)
+            val plaintext = cipher.doFinal(envelope, nonceEnd, envelope.size - nonceEnd)
             return try {
                 Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(plaintext)).toString()
             } finally {

@@ -66,9 +66,10 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
     return '작업을 완료하지 못했습니다. 잠시 후 다시 시도하세요.';
   }
 
-  Future<String> _openBackup(String key, String owner, String envelope) async {
+  Future<String> _openBackup(String key, String owner, String envelope, {required bool legacy}) async {
+    final method = legacy ? 'openV1' : 'open';
     try {
-      return await _crypt('open', key, owner, envelope);
+      return await _crypt(method, key, owner, envelope);
     } on PlatformException catch (error) {
       if (error.code == 'backup_crypto_failed') {
         throw StateError('backup_open_failed');
@@ -272,7 +273,7 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
     if (mounted) setState(() => _message = '선택한 기록을 백업했습니다.');
   }
 
-  Future<void> _restore(String owner) async {
+  Future<void> _restore(String owner, {bool legacy = false}) async {
     final key = _keyInput.text.trim();
     _keyInput.clear();
     if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(key)) {
@@ -280,9 +281,9 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
     }
     final reply = await widget.session.recordBackup('GET');
     if (!_sameSession(owner)) return;
-    final data = jsonDecode(await _openBackup(key, owner, reply['envelope'] as String))
+    final data = jsonDecode(await _openBackup(key, owner, reply['envelope'] as String, legacy: legacy))
         as Map<String, dynamic>;
-    if (data['version'] != 2) throw StateError('invalid_backup_version');
+    if (data['version'] != (legacy ? 1 : 2)) throw StateError('invalid_backup_version');
     final records = <CompletionRecord>[];
     final ids = <String>{};
     for (final raw in data['records'] as List<dynamic>) {
@@ -350,6 +351,10 @@ class _RecordBackupPageState extends State<RecordBackupPage> {
         )),
       OutlinedButton(onPressed: _busy ? null : () => _run(_restore),
         child: const Text('내 기록 복원')),
+      TextButton(
+        onPressed: _busy ? null : () => _run((owner) => _restore(owner, legacy: true)),
+        child: const Text('이전 형식(v1) 백업 복원'),
+      ),
       const ExpansionTile(
         title: Text('복구 키를 잃어버렸나요?'),
         childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
