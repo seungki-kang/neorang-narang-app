@@ -80,7 +80,11 @@ class NeorangOneApiAuthClient implements NeorangAuthClient {
   // Supplied only after review of the dedicated development registration.
   final String clientId;
   final DateTime Function() _now;
-  static const _prefix = 'http://127.0.0.1:8000/api/v1/mobile/neorang-narang';
+  static const _useHttps = bool.fromEnvironment('NN_ONE_API_HTTPS');
+  static const _origin = _useHttps
+      ? 'https://api.jesuslifeone.com'
+      : 'http://127.0.0.1:8000';
+  static const _prefix = '$_origin/api/v1/mobile/neorang-narang';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   );
@@ -162,9 +166,7 @@ class NeorangOneApiAuthClient implements NeorangAuthClient {
     if (transaction is! String ||
         !_uuid.hasMatch(transaction) ||
         url == null ||
-        url.scheme != 'http' ||
-        url.host != '127.0.0.1' ||
-        url.port != 8000 ||
+        url.origin != _origin ||
         url.userInfo.isNotEmpty ||
         url.path != '/api/v1/mobile/neorang-narang/authorize' ||
         url.fragment.isNotEmpty ||

@@ -17,10 +17,14 @@ Future<Map<String, dynamic>> mobileRequest(
 ) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
+    final useHttps = const bool.fromEnvironment('NN_ONE_API_HTTPS') &&
+        (path == '/api/v1/mobile/neorang-narang/backup-consent' ||
+            path == '/api/v1/mobile/neorang-narang/record-backup');
+    final origin = useHttps ? 'https://api.jesuslifeone.com' : mobileOrigin;
     return await (() async {
       final request = await client.openUrl(
         method,
-        Uri.parse('$mobileOrigin$path'),
+        Uri.parse('$origin$path'),
       );
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
