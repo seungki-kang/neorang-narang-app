@@ -156,9 +156,10 @@ class NeorangDevLogin {
           await client.start(pkce.challenge).timeout(operationTimeout);
       onStage?.call('Authorization URL validation');
       final url = start.authorizeUrl;
-      if (url.scheme != 'http' ||
-          url.host != '127.0.0.1' ||
-          url.port != 8000 ||
+      const useHttps = bool.fromEnvironment('NN_ONE_API_HTTPS');
+      if (url.scheme != (useHttps ? 'https' : 'http') ||
+          url.host != (useHttps ? 'api.jesuslifeone.com' : '127.0.0.1') ||
+          url.port != (useHttps ? 443 : 8000) ||
           url.userInfo.isNotEmpty ||
           url.path != '/api/v1/mobile/neorang-narang/authorize' ||
           url.fragment.isNotEmpty ||
